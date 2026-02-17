@@ -49,3 +49,8 @@ htmlcov/
 .dmypy.json
 dmypy.json
 .pyre/
+
+# Web demo
+examples/web_demo/.*.pid
+examples/web_demo/frontend/node_modules/
+examples/web_demo/frontend/dist/
