@@ -312,8 +312,12 @@ def create_sdk_mcp_server(
                             )
                         )
 
-            # Return just the content list - the decorator wraps it
-            return content
+            # Return CallToolResult with isError flag if present
+            # The MCP decorator can handle CallToolResult directly
+            from mcp.types import CallToolResult
+
+            is_error = result.get("is_error", False)
+            return CallToolResult(content=content, isError=is_error)
 
     # Return SDK server configuration
     return McpSdkServerConfig(type="sdk", name=name, instance=server)
