@@ -259,6 +259,66 @@ async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
         }
 
     @tool(
+        "ShowChart",
+        "Display data as a beautiful chart in the chat. Supports bar, line, pie, "
+        "and area charts. Use this to visualize numeric data, comparisons, trends, "
+        "or distributions.",
+        {
+            "type": "object",
+            "properties": {
+                "chartType": {
+                    "type": "string",
+                    "enum": ["bar", "line", "pie", "area"],
+                    "description": "Type of chart to render",
+                },
+                "title": {
+                    "type": "string",
+                    "description": "Optional title displayed above the chart",
+                },
+                "xLabel": {
+                    "type": "string",
+                    "description": "Label for the X axis (cartesian charts only)",
+                },
+                "yLabel": {
+                    "type": "string",
+                    "description": "Label for the Y axis (cartesian charts only)",
+                },
+                "data": {
+                    "type": "array",
+                    "description": "Array of data objects, each with a 'name' key and numeric value keys",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": True,
+                    },
+                },
+                "series": {
+                    "type": "array",
+                    "description": "Which numeric keys from data objects to plot as series",
+                    "items": {"type": "string"},
+                },
+                "colors": {
+                    "type": "array",
+                    "description": "Optional hex color codes for each series or pie slice",
+                    "items": {"type": "string"},
+                },
+            },
+            "required": ["chartType", "data", "series"],
+        },
+    )
+    async def show_chart(args: dict[str, Any]) -> dict[str, Any]:
+        data = args.get("data", [])
+        chart_type = args.get("chartType", "bar")
+        return {
+            "content": [
+                {
+                    "type": "text",
+                    "text": f"{chart_type.capitalize()} chart displayed with {len(data)} data points.",
+                }
+            ],
+            "is_error": False,
+        }
+
+    @tool(
         "ShowForm",
         "Present a rich form to the user with various input types and wait for "
         "their submission. Use this to collect structured data from the user.",
@@ -370,7 +430,7 @@ async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
     ask_server = create_sdk_mcp_server(
         name="web_demo",
         version="1.0.0",
-        tools=[ask_user_question, show_table, show_form],
+        tools=[ask_user_question, show_table, show_chart, show_form],
     )
 
     options = ClaudeAgentOptions(
@@ -379,6 +439,7 @@ async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
         allowed_tools=[
             "mcp__web_demo__AskUserQuestion",
             "mcp__web_demo__ShowTable",
+            "mcp__web_demo__ShowChart",
             "mcp__web_demo__ShowForm",
         ],
         include_partial_messages=True,

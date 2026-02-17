@@ -1,5 +1,6 @@
 import { useState } from "react";
 import ShowTableView from "./ShowTable";
+import ShowChartView from "./ShowChart";
 import AskUserQuestionForm from "./AskUserQuestion";
 import ShowFormInline from "./ShowForm";
 
@@ -39,6 +40,20 @@ export default function ToolCallBlock({
         title={input.title as string | undefined}
         headers={(input.headers as string[]) || []}
         rows={(input.rows as string[][]) || []}
+      />
+    );
+  }
+
+  if (displayName === "ShowChart") {
+    return (
+      <ShowChartView
+        chartType={(input.chartType as "bar" | "line" | "pie" | "area") || "bar"}
+        title={input.title as string | undefined}
+        xLabel={input.xLabel as string | undefined}
+        yLabel={input.yLabel as string | undefined}
+        data={(input.data as Array<Record<string, unknown>>) || []}
+        series={(input.series as string[]) || []}
+        colors={input.colors as string[] | undefined}
       />
     );
   }

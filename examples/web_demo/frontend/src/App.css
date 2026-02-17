@@ -689,6 +689,34 @@ body {
   border-top: 1px solid var(--border);
 }
 
+/* ─── ShowChart ──────────────────────────────────────────────────────────── */
+
+.show-chart {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin: 8px 0;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.show-chart-title {
+  font-size: 14px;
+  font-weight: 600;
+  padding: 10px 12px 0;
+}
+
+.show-chart-wrapper {
+  padding: 12px 8px 4px;
+}
+
+.show-chart-footer {
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 6px 12px;
+  background: var(--code-bg);
+  border-top: 1px solid var(--border);
+}
+
 /* ─── ShowForm ───────────────────────────────────────────────────────────── */
 
 .show-form-card {
