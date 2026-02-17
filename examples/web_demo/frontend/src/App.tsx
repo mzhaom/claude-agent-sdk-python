@@ -7,8 +7,6 @@ import {
   type FormEvent,
 } from "react";
 import ToolCallBlock from "./components/ToolCall";
-import AskUserQuestionForm from "./components/AskUserQuestion";
-import ShowFormOverlay from "./components/ShowForm";
 import Markdown from "./components/Markdown";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -43,6 +41,7 @@ interface Question {
 interface PendingQuestion {
   questionId: string;
   questions: Question[];
+  toolUseId: string;
 }
 
 interface FormFieldOption {
@@ -66,6 +65,7 @@ interface PendingForm {
   title: string;
   description?: string;
   fields: FormField[];
+  toolUseId: string;
 }
 
 interface AppState {
@@ -75,6 +75,7 @@ interface AppState {
   isAgentRunning: boolean;
   pendingQuestion: PendingQuestion | null;
   pendingForm: PendingForm | null;
+  submittedData: Record<string, unknown>;
   connected: boolean;
   error: string | null;
 }
@@ -96,7 +97,7 @@ type Action =
       questionId: string;
       questions: Question[];
     }
-  | { type: "ASK_USER_ANSWERED" }
+  | { type: "ASK_USER_ANSWERED"; toolUseId: string; answer: string }
   | {
       type: "SHOW_FORM";
       formId: string;
@@ -104,7 +105,7 @@ type Action =
       description?: string;
       fields: FormField[];
     }
-  | { type: "FORM_SUBMITTED" }
+  | { type: "FORM_SUBMITTED"; toolUseId: string; data: Record<string, unknown> }
   | { type: "RESULT"; durationMs: number; cost: number | null; isError: boolean }
   | { type: "ERROR"; message: string };
 
@@ -115,13 +116,22 @@ const initialState: AppState = {
   isAgentRunning: false,
   pendingQuestion: null,
   pendingForm: null,
+  submittedData: {},
   connected: false,
   error: null,
 };
 
 function getOrCreateAssistantMsg(messages: ChatMessage[]): ChatMessage[] {
   const last = messages[messages.length - 1];
-  if (last && last.role === "assistant") return [...messages];
+  // Reuse the current assistant message only if it has no completed tool calls.
+  // Once a tool result arrives the "turn" is done; new content belongs in a fresh message.
+  if (
+    last &&
+    last.role === "assistant" &&
+    !last.toolCalls.some((tc) => tc.result !== undefined)
+  ) {
+    return [...messages];
+  }
   return [
     ...messages,
     {
@@ -233,19 +243,59 @@ function reducer(state: AppState, action: Action): AppState {
       };
     }
 
-    case "ASK_USER_QUESTION":
+    case "ASK_USER_QUESTION": {
+      // Find the most recent AskUserQuestion tool call without a result
+      let toolUseId = "";
+      for (let i = state.messages.length - 1; i >= 0; i--) {
+        const msg = state.messages[i];
+        for (let j = msg.toolCalls.length - 1; j >= 0; j--) {
+          const tc = msg.toolCalls[j];
+          if (
+            tc.name.replace(/^mcp__\w+__/, "") === "AskUserQuestion" &&
+            tc.result === undefined
+          ) {
+            toolUseId = tc.id;
+            break;
+          }
+        }
+        if (toolUseId) break;
+      }
       return {
         ...state,
         pendingQuestion: {
           questionId: action.questionId,
           questions: action.questions,
+          toolUseId,
+        },
+      };
+    }
+
+    case "ASK_USER_ANSWERED":
+      return {
+        ...state,
+        pendingQuestion: null,
+        submittedData: {
+          ...state.submittedData,
+          [action.toolUseId]: action.answer,
         },
       };
 
-    case "ASK_USER_ANSWERED":
-      return { ...state, pendingQuestion: null };
-
-    case "SHOW_FORM":
+    case "SHOW_FORM": {
+      let toolUseId = "";
+      for (let i = state.messages.length - 1; i >= 0; i--) {
+        const msg = state.messages[i];
+        for (let j = msg.toolCalls.length - 1; j >= 0; j--) {
+          const tc = msg.toolCalls[j];
+          if (
+            tc.name.replace(/^mcp__\w+__/, "") === "ShowForm" &&
+            tc.result === undefined
+          ) {
+            toolUseId = tc.id;
+            break;
+          }
+        }
+        if (toolUseId) break;
+      }
       return {
         ...state,
         pendingForm: {
@@ -253,11 +303,20 @@ function reducer(state: AppState, action: Action): AppState {
           title: action.title,
           description: action.description,
           fields: action.fields,
+          toolUseId,
         },
       };
+    }
 
     case "FORM_SUBMITTED":
-      return { ...state, pendingForm: null };
+      return {
+        ...state,
+        pendingForm: null,
+        submittedData: {
+          ...state.submittedData,
+          [action.toolUseId]: action.data,
+        },
+      };
 
     case "RESULT":
       return {
@@ -385,25 +444,25 @@ export default function App() {
     setInput("");
   };
 
-  const handleAskUserResponse = (answer: string) => {
+  const handleAskUserResponse = (toolUseId: string, answer: string) => {
     if (state.pendingQuestion) {
       send({
         type: "ask_user_response",
         question_id: state.pendingQuestion.questionId,
         answer,
       });
-      dispatch({ type: "ASK_USER_ANSWERED" });
+      dispatch({ type: "ASK_USER_ANSWERED", toolUseId, answer });
     }
   };
 
-  const handleFormSubmit = (data: Record<string, unknown>) => {
+  const handleFormSubmit = (toolUseId: string, data: Record<string, unknown>) => {
     if (state.pendingForm) {
       send({
         type: "show_form_response",
         form_id: state.pendingForm.formId,
         data,
       });
-      dispatch({ type: "FORM_SUBMITTED" });
+      dispatch({ type: "FORM_SUBMITTED", toolUseId, data });
     }
   };
 
@@ -446,10 +505,24 @@ export default function App() {
             {msg.toolCalls.map((tc) => (
               <ToolCallBlock
                 key={tc.id}
+                id={tc.id}
                 name={tc.name}
                 input={tc.input}
                 result={tc.result}
                 isError={tc.isError}
+                pendingQuestionId={
+                  state.pendingQuestion?.toolUseId === tc.id
+                    ? state.pendingQuestion.questionId
+                    : undefined
+                }
+                pendingFormId={
+                  state.pendingForm?.toolUseId === tc.id
+                    ? state.pendingForm.formId
+                    : undefined
+                }
+                submittedData={state.submittedData[tc.id]}
+                onQuestionAnswer={handleAskUserResponse}
+                onFormSubmit={handleFormSubmit}
               />
             ))}
           </div>
@@ -482,22 +555,6 @@ export default function App() {
 
         <div ref={messagesEndRef} />
       </div>
-
-      {state.pendingQuestion && (
-        <AskUserQuestionForm
-          questions={state.pendingQuestion.questions}
-          onAnswer={handleAskUserResponse}
-        />
-      )}
-
-      {state.pendingForm && (
-        <ShowFormOverlay
-          title={state.pendingForm.title}
-          description={state.pendingForm.description}
-          fields={state.pendingForm.fields}
-          onSubmit={handleFormSubmit}
-        />
-      )}
 
       {state.error && <div className="error-banner">{state.error}</div>}
 

@@ -1,18 +1,32 @@
 import { useState } from "react";
 import ShowTableView from "./ShowTable";
+import AskUserQuestionForm from "./AskUserQuestion";
+import ShowFormInline from "./ShowForm";
 
 interface ToolCallProps {
+  id: string;
   name: string;
   input: Record<string, unknown>;
   result?: string;
   isError?: boolean;
+  pendingQuestionId?: string;
+  pendingFormId?: string;
+  submittedData?: unknown;
+  onQuestionAnswer?: (toolUseId: string, answer: string) => void;
+  onFormSubmit?: (toolUseId: string, data: Record<string, unknown>) => void;
 }
 
 export default function ToolCallBlock({
+  id,
   name,
   input,
   result,
   isError,
+  pendingQuestionId,
+  pendingFormId,
+  submittedData,
+  onQuestionAnswer,
+  onFormSubmit,
 }: ToolCallProps) {
   const [expanded, setExpanded] = useState(false);
 
@@ -25,6 +39,40 @@ export default function ToolCallBlock({
         title={input.title as string | undefined}
         headers={(input.headers as string[]) || []}
         rows={(input.rows as string[][]) || []}
+      />
+    );
+  }
+
+  if (displayName === "AskUserQuestion") {
+    const disabled = !!submittedData || result !== undefined;
+    return (
+      <AskUserQuestionForm
+        questions={input.questions as Array<{ question: string; options?: Array<{ label: string; description?: string }>; multiSelect?: boolean }>}
+        disabled={disabled}
+        submittedAnswer={submittedData as string | undefined}
+        onAnswer={
+          pendingQuestionId
+            ? (answer: string) => onQuestionAnswer?.(id, answer)
+            : undefined
+        }
+      />
+    );
+  }
+
+  if (displayName === "ShowForm") {
+    const disabled = !!submittedData || result !== undefined;
+    return (
+      <ShowFormInline
+        title={input.title as string}
+        description={input.description as string | undefined}
+        fields={input.fields as Array<{ name: string; label: string; type: "text" | "textarea" | "number" | "select" | "radio" | "checkbox"; placeholder?: string; required?: boolean; options?: Array<{ label: string; value: string; description?: string }>; defaultValue?: unknown }>}
+        disabled={disabled}
+        submittedData={submittedData as Record<string, unknown> | undefined}
+        onSubmit={
+          pendingFormId
+            ? (data: Record<string, unknown>) => onFormSubmit?.(id, data)
+            : undefined
+        }
       />
     );
   }
